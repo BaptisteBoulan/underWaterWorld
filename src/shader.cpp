@@ -46,6 +46,7 @@ GLuint compileShader(GLenum type, const char* path) {
         char errorLog[1024]; //size of the error log
         glGetShaderInfoLog(shader, 1024, NULL, errorLog);
         std::cout<<"Shader Module error"<< errorLog << std::endl;
+        std::cout<<"In shader "<< path << std::endl << std::endl << std::endl;
     }
 
     return shader;

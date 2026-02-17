@@ -3,7 +3,7 @@
 enum class MeshType {
     CUBE,
     PLANE,
-    COMPLEXE_MESH
+    COMPLEXE_MESH,
 };
 
 

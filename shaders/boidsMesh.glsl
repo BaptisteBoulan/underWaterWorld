@@ -1,0 +1,26 @@
+#version 430 core
+
+layout (local_size_x = 256) in;
+
+struct Boid {
+    vec4 position, forward, right, up;
+};
+
+layout (std430, binding = 2) coherent buffer PositionBuffer { vec4[] positions; };
+layout (std430, binding = 7) coherent buffer BoidsBuffer    { Boid[] boids; };
+
+uniform int numStaticVertices;
+uniform int numBoids;
+
+void main() {
+    int idx = int(gl_GlobalInvocationID.x);
+
+    if (idx > numBoids) return;
+
+    int posIdx = numStaticVertices + 3 * idx;
+    Boid boid = boids[idx];
+
+    positions[posIdx] = boid.position + 0.5f * boid.forward;
+    positions[posIdx + 1] = boid.position + 0.3f * boid.up;
+    positions[posIdx + 2] = boid.position - 0.3f * boid.up;
+}

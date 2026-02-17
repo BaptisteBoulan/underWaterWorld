@@ -1,9 +1,17 @@
 #include "./perlin.h"
 
 float perlin3D(const glm::vec3& p) {
-    glm::vec3 scaledP = 4.0f * p;
 
-    float n = glm::perlin(scaledP) + scaledP.y;
+    float a = 1.0f;
+    float omega = 4.0f;
+    int k = 3;
+
+    float n = 0.0f;
+    for (int i = 0; i < k; i++) {
+        n += a * glm::perlin(omega * p);
+        a /= 2.0f;
+        omega *= 2.0f;
+    }
 
     return n;
 }
@@ -18,7 +26,7 @@ std::vector<float> generateField(int sizeX, int sizeY, int sizeZ) {
             for (int k = 0; k < sizeZ; k++) {
                 float z = float(k) / sizeZ - 0.5f;
 
-                field.push_back(perlin3D(glm::vec3(x, y, z)));
+                field.push_back(perlin3D(glm::vec3(x, y, z)) + 4.0f * y - 4.0f * (std::max(abs(x), abs(z))));
             }
         }
     }

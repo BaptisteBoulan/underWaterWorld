@@ -11,6 +11,7 @@ public:
     std::vector<glm::ivec3> getIndices() { return indices; }
 
 private:
+    float THRESHOLD = 0.0f;
     int size;
     std::vector<float> field;
     
@@ -19,5 +20,4 @@ private:
 
     glm::vec3 getVertex(int edgeIndex, int x, int y, int z);
     float sampleLevelSet(int x, int y, int z);
-    float interpolateLevelSet(glm::vec3 pos);
 };
