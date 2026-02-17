@@ -1,7 +1,6 @@
 #include "config.h"
 #include "shader.h"
 #include "camera.h"
-#include "mesh.h"
 #include "geometry/marchingCubes.h"
 #include "noise/perlin.h"
 #include "boids/boid.h"
@@ -56,11 +55,12 @@ glm::vec3 initialEulers = glm::vec3(0, 0, 0);
 
 // Marching Cubes
 MarchingCubes * mc;
-Mesh * mcMesh;
 int numStaticVertices = 0;
 
 // Boids
 std::vector<Boid> boids;
+int numBoids;
+int numBoidsGroups;
 
 // Uniform locations
 GLuint fovLocation;
@@ -130,16 +130,17 @@ void initCamera() {
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
 }
 
-void addMeshToScene(Mesh* mesh) {
-    std::vector<glm::vec3> m_positions = mesh->getLocalPositions();
-    std::vector<glm::ivec3> m_indices = mesh->getIndices();
-    glm::vec3 m_albedo = mesh->getAlbedo();
-    glm::vec3 m_specular = mesh->getSpecular();
+void addMeshToScene() {
+    std::vector<glm::vec3> m_positions = mc->getPositions();
+    std::vector<glm::ivec3> m_indices = mc->getIndices();
+    glm::vec3 m_albedo(1.0f, 0.5f, 0.0f);
+    glm::vec3 m_specular(0.3f);
 
     int indexOffset = (int)globalPositions.size();
 
     for (const auto& pos : m_positions) {
-        globalPositions.push_back(glm::vec4(pos, 1.0f));
+        glm::vec3 newPos = 100.0f * pos + glm::vec3(0,-10,0);
+        globalPositions.push_back(glm::vec4(newPos, 1.0f));
     }
 
     for (const auto& idx : m_indices) {
@@ -185,11 +186,6 @@ void initCpuGeometry() {
     int size = 32;
     std::vector<float> field = generateField(size, size, size);
     mc = new MarchingCubes(size, field);
-    mcMesh = new Mesh(mc->getPositions(), mc->getIndices());
-    mcMesh->setPosition(glm::vec3(0, 0, 0));
-    mcMesh->setEulers(glm::vec3(0, -10, 0));
-    mcMesh->setScale(glm::vec3(100));
-    mcMesh->applyTransforms();
 
     globalPositions.clear();
     globalIndices.clear();
@@ -197,11 +193,7 @@ void initCpuGeometry() {
     globalSpeculars.clear();
     totalTriangles = 0;
 
-    std::vector<Mesh*> meshes = {mcMesh};
-    
-    for (auto mesh : meshes) {
-        addMeshToScene(mesh);
-    }
+    addMeshToScene();
 
     numStaticVertices = (int)globalPositions.size();
 
@@ -238,6 +230,9 @@ void initCpuGeometry() {
         }
     }
 
+    numBoids = (int)boids.size();
+    numBoidsGroups = (numBoids + 255) / 256;
+
     std::cout << "Scene Loaded: " << totalTriangles << " triangles, " << globalPositions.size() << " vertices." << std::endl;
 
 }
@@ -258,9 +253,7 @@ void initTextures() {
 
 
 void buildGrid() {
-
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, positionsSSBO);
-    glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, globalPositions.size() * sizeof(glm::vec4), globalPositions.data());
+    getDataFromGPU(positionsSSBO, globalPositions);
 
     glm::vec4 minBound(1e10f);
     glm::vec4 maxBound(-1e10f);
@@ -317,19 +310,8 @@ void buildGrid() {
     }
 
     // Upload to SSBOs
-    glGenBuffers(1, &gridCellsSSBO);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, gridCellsSSBO);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, gridCells.size() * sizeof(glm::ivec2), gridCells.data(), GL_STATIC_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, gridCellsSSBO);
-
-    glGenBuffers(1, &gridTriangleIndicesSSBO);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, gridTriangleIndicesSSBO);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, gridTriangleIndices.size() * sizeof(int), gridTriangleIndices.data(), GL_STATIC_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, gridTriangleIndicesSSBO);
-    
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
-
-    // std::cout << "Grid Built: " << gridParams.resolution.x << "x" << gridParams.resolution.y << "x" << gridParams.resolution.z << " cells, " << gridTriangleIndices.size() << " total entries." << std::endl;
+    initBuffer(5, gridCellsSSBO, gridCells);
+    initBuffer(6, gridTriangleIndicesSSBO, gridTriangleIndices);
 }
 
 void initGpuGeometry() {
@@ -356,30 +338,11 @@ void initGpuGeometry() {
     glBindVertexArray(0);
 
     // --- SSBO SETUP for Ray Tracing ---
-    glGenBuffers(1, &trianglesSSBO);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, trianglesSSBO);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, globalIndices.size() * sizeof(glm::ivec4), globalIndices.data(), GL_STATIC_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, trianglesSSBO);
-
-    glGenBuffers(1, &positionsSSBO);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, positionsSSBO);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, globalPositions.size() * sizeof(glm::vec4), globalPositions.data(), GL_STATIC_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, positionsSSBO);
-
-    glGenBuffers(1, &albedosSSBO);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, albedosSSBO);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, globalAlbedos.size() * sizeof(glm::vec4), globalAlbedos.data(), GL_STATIC_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, albedosSSBO);
-    
-    glGenBuffers(1, &specularSSBO);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, specularSSBO);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, globalSpeculars.size() * sizeof(glm::vec4), globalSpeculars.data(), GL_STATIC_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, specularSSBO);
-    
-    glGenBuffers(1, &boidsSSBO);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, boidsSSBO);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, boids.size() * sizeof(Boid), boids.data(), GL_STATIC_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 7, boidsSSBO);
+    initBuffer(1, trianglesSSBO, globalIndices);
+    initBuffer(2, positionsSSBO, globalPositions);
+    initBuffer(3, albedosSSBO, globalAlbedos);
+    initBuffer(4, specularSSBO, globalSpeculars);
+    initBuffer(7, boidsSSBO, boids);
 }
 
 void setUniforms() {
@@ -398,10 +361,10 @@ void setUniforms() {
 
     
     glUseProgram(updateBoidsShader);
-    glUniform1i(glGetUniformLocation(updateBoidsShader, "numBoids"), (int)boids.size());
+    glUniform1i(glGetUniformLocation(updateBoidsShader, "numBoids"), numBoids);
 
     glUseProgram(boidsMeshShader);
-    glUniform1i(glGetUniformLocation(boidsMeshShader, "numBoids"), (int)boids.size());
+    glUniform1i(glGetUniformLocation(boidsMeshShader, "numBoids"), numBoids);
     glUniform1i(glGetUniformLocation(boidsMeshShader, "numStaticVertices"), numStaticVertices);
 }
 
@@ -427,12 +390,10 @@ void update(const float currentTimeInSec) {
 
     glUseProgram(updateBoidsShader);
     glUniform1f(dtLocation, std::min(0.02f,dt));
-    glDispatchCompute(((int)boids.size() + 255) / 256, 1, 1);
-    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+    dispatchCompute(updateBoidsShader, numBoidsGroups);
 
     glUseProgram(boidsMeshShader);
-    glDispatchCompute(((int)boids.size() + 255) / 256, 1, 1);
-    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+    dispatchCompute(boidsMeshShader, numBoidsGroups);
 
     buildGrid();
 }
