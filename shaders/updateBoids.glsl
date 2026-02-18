@@ -37,7 +37,8 @@ uniform float cohesionWeight = 1.0;
 uniform float boundaryWeight = 15.0;
 
 uniform vec3 boxMin = vec3(-45, -45, -45);
-uniform vec3 boxMax = vec3(45, 35, 45);
+uniform vec3 boxMax = vec3(45, 39, 45);
+uniform vec3 subPos;
 
 const float EPSILON = 0.0001;
 const float FAR = 10000.0;
@@ -205,6 +206,15 @@ void main() {
 
     if (length(sepForce) > 0.0) {
         steering += steerTowards(vel, sepForce) * separationWeight;
+    }
+
+    // --- Submarine Avoidance ---
+    float distToSub = distance(pos, subPos);
+    float subAvoidanceRadius = 10.0;
+    float subAvoidanceWeight = 20.0;
+    if (distToSub < subAvoidanceRadius) {
+        vec3 subRepel = normalize(pos - subPos);
+        steering += steerTowards(vel, subRepel) * subAvoidanceWeight;
     }
 
     // --- Environment & Boundaries ---

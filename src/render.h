@@ -55,7 +55,7 @@ private:
 
     // Uniform Locations
     GLuint fovLocation, camPosLocation, forwardsLocation, upLocation, rightLocation;
-    GLuint trianglesLocation, dtLocation;
+    GLuint trianglesLocation, dtLocation, subPosLoc;
     GLuint gridMinLoc, gridMaxLoc, gridResLoc, numCellsLocation;
     GLuint timeLocation;
 

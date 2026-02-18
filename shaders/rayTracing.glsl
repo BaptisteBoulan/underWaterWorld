@@ -456,7 +456,7 @@ void main() {
     // Optional: Add a base "ambient" underwater blue so it's not pitch black
     if (underwaterDist > 0.0) {
         vec3 waterColor = vec3(0.0, 0.2, 0.4);
-        float fogFactor = 1.0 - exp(-0.01 * underwaterDist);
+        float fogFactor = 1.0 - exp(-0.015 * underwaterDist);
         accumulatedColor = mix(accumulatedColor, waterColor, fogFactor);
     }
 

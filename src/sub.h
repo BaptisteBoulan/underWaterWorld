@@ -17,8 +17,9 @@ public:
 
     glm::vec3 position = glm::vec3(0.0f, 20.0f, 0.0f);
     glm::vec3 rotation = glm::vec3(0.0f); // Pitch, Yaw, Roll
-    float speed = 5.0f;
-    float rotationSpeed = 1.5f;
+    float speed = 0.0f;
+    float max_speed = 5.0f;
+    float rotationSpeed = 0.5f;
 
 private:
     void loadOBJ(const std::string& path);

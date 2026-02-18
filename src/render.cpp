@@ -85,6 +85,7 @@ void Renderer::initShaders() {
     rightLocation       = glGetUniformLocation(rayTracingShader, "right");
     timeLocation        = glGetUniformLocation(rayTracingShader, "time");
     dtLocation          = glGetUniformLocation(updateBoidsShader, "dt");
+    subPosLoc           = glGetUniformLocation(updateBoidsShader, "subPos");
     
     gridMinLoc          = glGetUniformLocation(rayTracingShader, "gridParams.min");
     gridMaxLoc          = glGetUniformLocation(rayTracingShader, "gridParams.max");
@@ -219,6 +220,8 @@ void Renderer::update(float dt, Scene& scene) {
 
     glUseProgram(updateBoidsShader);
     glUniform1f(dtLocation, std::min(0.02f, dt));
+    glm::vec3 sPos = scene.getSubmarine()->position;
+    glUniform3f(subPosLoc, sPos.x, sPos.y, sPos.z);
     dispatchCompute(updateBoidsShader, scene.getNumBoidsGroups());
 
     glUseProgram(boidsMeshShader);

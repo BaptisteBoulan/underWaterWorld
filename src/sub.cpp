@@ -67,6 +67,8 @@ void Sub::update(GLFWwindow* window, float dt) {
     
     glm::vec3 forward = glm::vec3(rot * glm::vec4(0, 0, 1, 0));
 
+    speed = std::max(0.0f, speed);
+    if (speed < max_speed) speed = std::min(max_speed, speed + 3.0f * dt);
     position += forward * speed * dt;
 }
 

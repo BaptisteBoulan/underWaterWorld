@@ -32,7 +32,7 @@ public:
     int getNumStaticTriangles() const { return numStatictraingles; }
     int getSubmarineVertexOffset() const { return submarineVertexOffset; }
 
-    bool isInsideObstacle(const glm::vec3& pos);
+    float isInsideObstacle(const glm::vec3& pos);
 
 private:
     void addEnvironmentToScene();

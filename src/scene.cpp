@@ -124,7 +124,7 @@ void Scene::addSubmarineToScene() {
     submarineVertexOffset = (int)globalPositions.size();
     std::vector<glm::vec4> m_positions = submarine->getTransformedPositions();
     std::vector<glm::ivec3> m_indices = submarine->getIndices();
-    glm::vec3 m_albedo(1.0f, 1.0f, 0.0f);
+    glm::vec3 m_albedo(0.2f);
     glm::vec3 m_specular(0.2f);
 
     for (const auto& pos : m_positions) {
@@ -144,21 +144,21 @@ void Scene::addSubmarineToScene() {
     }
 }
 
-bool Scene::isInsideObstacle(const glm::vec3& pos) {
+float Scene::isInsideObstacle(const glm::vec3& pos) {
     // Inverse scaling (from 100.0f back to 0..size range)
-    glm::vec3 samplePos = pos / 100.0f;
+    glm::vec3 samplePos = pos / 100.0f + 0.5f;
     
-    int x = (int)floor(samplePos.x);
-    int y = (int)floor(samplePos.y);
-    int z = (int)floor(samplePos.z);
+    int x = (int)floor(samplePos.x * fieldSize);
+    int y = (int)floor(samplePos.y * fieldSize);
+    int z = (int)floor(samplePos.z * fieldSize);
 
     if (x < 0 || x >= fieldSize - 1 || y < 0 || y >= fieldSize - 1 || z < 0 || z >= fieldSize - 1) {
-        return false;
+        return 1.0f;
     }
 
     // Simple point sample (threshold is 0.0)
     float val = field[x + fieldSize * (y + fieldSize * z)];
-    return val > 0.0f; 
+    return (val <= 0.0f) ? -val : 0.0f; 
 }
 
 void Scene::updateSubmarine(GLFWwindow* window, float dt) {
@@ -167,47 +167,25 @@ void Scene::updateSubmarine(GLFWwindow* window, float dt) {
     // 1. Basic Movement & Constraints
     submarine->update(window, dt);
 
-    // Force Underwater (Max Y = 40)
-    if (submarine->position.y > 40.0f) {
-        submarine->position.y = 40.0f;
+    // Force Underwater & Level Pitch at Surface
+    if (submarine->position.y >= 39.0f) { // Starting to hit the ceiling
+        if (submarine->position.y > 40.0f) submarine->position.y = 40.0f;
+        
+        submarine->rotation.x -= submarine->rotation.x * dt;
     }
 
     // 2. Obstacle Avoidance
-    // Cast a few "rays" forward to check for obstacles
     glm::mat4 rot = glm::rotate(glm::mat4(1.0f), submarine->rotation.y, glm::vec3(0, 1, 0));
     rot = glm::rotate(rot, submarine->rotation.x, glm::vec3(1, 0, 0));
     rot = glm::rotate(rot, submarine->rotation.z, glm::vec3(0, 0, 1));
     
     glm::vec3 forward = glm::vec3(rot * glm::vec4(0, 0, 1, 0));
-    glm::vec3 up = glm::vec3(rot * glm::vec4(0, 1, 0, 0));
-    glm::vec3 right = glm::vec3(rot * glm::vec4(1, 0, 0, 0));
+    glm::vec3 up      = glm::vec3(rot * glm::vec4(0, 1, 0, 0));
+    glm::vec3 right   = glm::vec3(rot * glm::vec4(1, 0, 0, 0));
 
-    float checkDist = 10.0f;
-    float steerStrength = 2.0f * dt;
-
-    // Check forward, slightly up, down, left, right
-    std::vector<glm::vec3> dirs = {
-        forward,
-        glm::normalize(forward + 0.2f * up),
-        glm::normalize(forward - 0.2f * up),
-        glm::normalize(forward + 0.2f * right),
-        glm::normalize(forward - 0.2f * right)
-    };
-
-    bool hit = false;
-    for (const auto& d : dirs) {
-        if (isInsideObstacle(submarine->position + d * checkDist)) {
-            hit = true;
-            break;
-        }
-    }
-
-    if (hit) {
-        // Simple steering: try to pitch up and yaw right to avoid
-        // In a real system, we'd check which direction is clear
-        submarine->rotation.x += steerStrength; 
-        submarine->rotation.y += steerStrength;
-    }
+    float checkDist = 8.0f;
+    float val = isInsideObstacle(submarine->position + forward * checkDist);
+        if (val > 0) submarine->speed -= 20.0f * val * dt;
 }
 
 void Scene::updateCamera(GLFWwindow* window, float dt) {
@@ -215,7 +193,7 @@ void Scene::updateCamera(GLFWwindow* window, float dt) {
         glm::mat4 rot = glm::mat4(1.0f);
         rot = glm::rotate(glm::mat4(1.0f), submarine->rotation.y, glm::vec3(0, 1, 0));
         rot = glm::rotate(rot, submarine->rotation.x, glm::vec3(1, 0, 0));
-        glm::vec3 localOffset = glm::vec3(0.0f, 3.0f, -10.0f); 
+        glm::vec3 localOffset = glm::vec3(0.0f, 2.0f, -5.0f); 
 
         glm::vec3 rotatedOffset = glm::vec3(rot * glm::vec4(localOffset, 0.0f));
 
