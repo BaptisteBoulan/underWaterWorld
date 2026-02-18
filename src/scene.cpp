@@ -16,8 +16,10 @@ void Scene::init() {
     camera->setPosition(initialCamPos);
     camera->setRotation(initialEulers);
 
-    int size = 32;
+    int size = 128;
+    std::cout<<"Generating field..."<<std::endl;
     std::vector<float> field = generateField(size, size, size); 
+    std::cout<<"Marching cubes..."<<std::endl;
     mc = new MarchingCubes(size, field);
 
     globalPositions.clear();
@@ -29,10 +31,12 @@ void Scene::init() {
     addMeshToScene();
     numStaticVertices = (int)globalPositions.size();
 
+    std::cout<<"Loading boids..."<<std::endl;
+
     // 2. Boids
-    for (int i = -10; i < 10; i += 3) {
-        for (int j = 30; j < 50; j += 3) {
-            for (int k = -10; k < 10; k += 3) {
+    for (int i = -10; i < 10; i += 1) {
+        for (int j = 10; j < 30; j += 1) {
+            for (int k = -10; k < 10; k += 1) {
                 glm::vec3 randomVel = 5.0f * glm::normalize(glm::vec3(random_float() - 0.5f, random_float() - 0.5f, random_float() - 0.5f)) * 2.0f;
                 Boid boid = Boid({
                     glm::vec4(i, j, k, 1.0f),
@@ -45,9 +49,9 @@ void Scene::init() {
 
                 int indexOffset = (int)globalPositions.size();
                 // Simple boid representation (triangle)
-                globalPositions.push_back(boid.position + 0.5f * boid.velocity);
-                globalPositions.push_back(boid.position + 0.3f * boid.up);
-                globalPositions.push_back(boid.position - 0.3f * boid.up);
+                globalPositions.push_back(boid.position + 0.3f * boid.velocity);
+                globalPositions.push_back(boid.position + 0.1f * boid.up);
+                globalPositions.push_back(boid.position - 0.1f * boid.up);
 
                 globalIndices.push_back(glm::ivec4(
                     indexOffset, indexOffset + 1, indexOffset + 2, 0
@@ -66,6 +70,7 @@ void Scene::init() {
 
     
 
+    std::cout << "Boids Loaded: " << numBoids << " boids." << std::endl;
     std::cout << "Scene Loaded: " << totalTriangles << " triangles, " << globalPositions.size() << " vertices." << std::endl;
 }
 
@@ -78,7 +83,7 @@ void Scene::addMeshToScene() {
     int indexOffset = (int)globalPositions.size();
 
     for (const auto& pos : m_positions) {
-        glm::vec3 newPos = 100.0f * pos + glm::vec3(0, -10, 0);
+        glm::vec3 newPos = 100.0f * pos;
         globalPositions.push_back(glm::vec4(newPos, 1.0f));
     }
 
