@@ -34,10 +34,10 @@ uniform float avoidanceWeight = 15.0;
 uniform float separationWeight = 1.5;
 uniform float alignmentWeight = 1.0;
 uniform float cohesionWeight = 1.0;
-uniform float boundaryWeight = 5.0;
+uniform float boundaryWeight = 15.0;
 
-uniform vec3 boxMin = vec3(-45, -5, -45);
-uniform vec3 boxMax = vec3(45, 45, 45);
+uniform vec3 boxMin = vec3(-45, -45, -45);
+uniform vec3 boxMax = vec3(45, 35, 45);
 
 const float EPSILON = 0.0001;
 const float FAR = 10000.0;

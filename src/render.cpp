@@ -210,6 +210,13 @@ void Renderer::buildGrid(Scene& scene) {
 }
 
 void Renderer::update(float dt, Scene& scene) {
+    scene.updateSubmarine(window, dt);
+
+    // Update submarine vertices on GPU
+    std::vector<glm::vec4> subPos = scene.getSubmarine()->getTransformedPositions();
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, positionsSSBO);
+    glBufferSubData(GL_SHADER_STORAGE_BUFFER, scene.getSubmarineVertexOffset() * sizeof(glm::vec4), subPos.size() * sizeof(glm::vec4), subPos.data());
+
     glUseProgram(updateBoidsShader);
     glUniform1f(dtLocation, std::min(0.02f, dt));
     dispatchCompute(updateBoidsShader, scene.getNumBoidsGroups());

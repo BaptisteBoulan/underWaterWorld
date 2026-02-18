@@ -14,7 +14,7 @@ layout (std430, binding = 6) readonly buffer GridTriangleIndices { int gridTrian
 
 const float EPSILON = 0.001;
 const float FAR = 10000.0;
-const int MAX_BOUNCES = 2;
+const int MAX_BOUNCES = 3;
 
 struct LightSource {
     vec3 origin;
@@ -47,15 +47,17 @@ uniform vec3 forwards, up, right, camPos;
 uniform GridParams gridParams;
 
 // SEA SURFACE PARAMS
+
+uniform float seaPlaneY = 40.0; // Your sea height
 uniform float g = 9.81f;
 uniform float windSpeed = 20.0f;
 uniform float PI = 3.1415265f;
-uniform float lambda_min = 2.0;
-uniform float lambda_max = 100.;
-uniform int N = 12;
+uniform float lambda_min = 0.5f;
+uniform float lambda_max = 20.;
+uniform int N = 24;
 uniform float time;
 
-LightSource light = LightSource(vec3(0, 100, 0), 0.5, vec3(10000.0));
+LightSource light = LightSource(vec3(0, 100, 0), 5.0f, vec3(5000, 5000, 3000));
 
 // SEA SURFACE
 
@@ -316,7 +318,6 @@ HitRecord intersectScene(vec3 ro, vec3 rd) {
 
     // 3. Check Sea Intersection
     float tSea;
-    float seaPlaneY = 50.0; // Your sea height
     if (intersectSeaPlane(ro, rd, seaPlaneY, tSea)) {
         if (tSea < hit.t) {
             hit.t = tSea;
@@ -342,9 +343,14 @@ void main() {
     
     vec3 accumulatedColor = vec3(0.0);
     vec3 throughput = vec3(1.0);
+    float underwaterDist = 0.0;
 
     for (int bounce = 0; bounce < MAX_BOUNCES; bounce++) {
         HitRecord hit = intersectScene(rayOrigin, rayDir);
+
+        if (rayOrigin.y < seaPlaneY - EPSILON || (rayOrigin.y < seaPlaneY + EPSILON && rayDir.y < 0)) {
+            underwaterDist += (hit.t == FAR) ? 500.0 : hit.t; 
+        }
 
         if (hit.type == 0) {
             // Hit Sky
@@ -355,7 +361,7 @@ void main() {
         
         if (hit.type == 3) {
             // Hit Light Source directly
-            accumulatedColor += light.emission * throughput;
+            accumulatedColor += light.emission / (hit.t * hit.t) * throughput;
             break;
         }
 
@@ -378,6 +384,8 @@ void main() {
                 
                 accumulatedColor += (diffuse + spec) * (light.emission / (dist * dist)) * throughput;
             }
+            float ambiant = max(0.0f, 0.1f - (seaPlaneY - hitPos.y) / 1000.0f);
+            accumulatedColor += ambiant * (light.emission / (dist * dist)) * throughput;
             
             // If triangle is mirror-like, update ray and continue. Otherwise, stop.
             if (length(hit.specular) > 0.1) {
@@ -390,20 +398,66 @@ void main() {
         } 
         else if (hit.type == 2) {
             // --- SEA SURFACE HIT ---
-            float eta = (dot(rayDir, hit.normal) < 0.0) ? (1.0 / 1.33) : (1.33 / 1.0);
-            vec3 refractDir = refract(rayDir, hit.normal, eta);
+            vec3 n = hit.normal;
+            float cosTheta = dot(rayDir, n);
+            
+            // Refractive indices (Air: 1.0, Water: 1.33)
+            float ni = 1.0;
+            float nt = 1.33;
+            
+            if (cosTheta > 0.0) { // Ray is inside the water hitting the surface from below
+                n = -n;
+                float temp = ni; ni = nt; nt = temp;
+            } else {
+                cosTheta = -cosTheta;
+            }
+
+            float eta = ni / nt;
+            
+            // 1. Calculate Fresnel Reflection Coefficient (Schlick's Approximation)
+            float r0 = (ni - nt) / (ni + nt);
+            r0 = r0 * r0;
+            float fresnel = r0 + (1.0 - r0) * pow(1.0 - cosTheta, 5.0);
+
+            // 2. Direct Lighting (Reflection of the Light Source)
+            vec3 reflectDir = reflect(rayDir, n);
+            vec3 lightDir = normalize(light.origin - hitPos);
+            float dist = length(light.origin - hitPos);
+            
+            // Simple Specular Highlight from the light source
+            float spec = pow(max(0.0, dot(reflectDir, lightDir)), 128.0);
+            accumulatedColor += (light.emission / (dist * dist)) * spec * fresnel * throughput;
+
+            // 3. Update Ray for Refraction (The "Second Ray")
+            vec3 refractDir = refract(rayDir, n, eta);
 
             if (length(refractDir) < 0.001) {
                 // Total Internal Reflection
-                rayDir = reflect(rayDir, hit.normal);
-                rayOrigin = hitPos + hit.normal * EPSILON;
+                rayDir = reflectDir;
+                rayOrigin = hitPos + n * EPSILON;
             } else {
                 // Refract through the surface
                 rayDir = refractDir;
-                rayOrigin = hitPos - hit.normal * EPSILON;
-                throughput *= vec3(0.8, 0.9, 1.0); // Slight blue tint underwater
+                rayOrigin = hitPos - n * EPSILON;
+                
+                // Dim the throughput based on how much light was reflected
+                throughput *= (1.0 - fresnel);
             }
+            throughput *= vec3(0.4, 0.7, 1.0);
         }
+    }
+
+    vec3 absorption = vec3(0.02, 0.008, 0.002); 
+    vec3 extinction = exp(-absorption * underwaterDist);
+    
+    // Apply the tint to the final color
+    accumulatedColor *= extinction;
+
+    // Optional: Add a base "ambient" underwater blue so it's not pitch black
+    if (underwaterDist > 0.0) {
+        vec3 waterColor = vec3(0.0, 0.2, 0.4);
+        float fogFactor = 1.0 - exp(-0.01 * underwaterDist);
+        accumulatedColor = mix(accumulatedColor, waterColor, fogFactor);
     }
 
     imageStore(screen, pix, vec4(accumulatedColor, 1.0));

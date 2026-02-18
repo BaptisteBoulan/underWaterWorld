@@ -42,6 +42,7 @@ add_executable(renderze
 
     src/shader.cpp
     src/camera.cpp
+    src/sub.cpp
 
     src/geometry/marchingCubes.cpp
     src/noise/perlin.cpp
