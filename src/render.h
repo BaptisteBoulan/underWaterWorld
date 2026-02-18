@@ -57,6 +57,7 @@ private:
     GLuint fovLocation, camPosLocation, forwardsLocation, upLocation, rightLocation;
     GLuint trianglesLocation, dtLocation;
     GLuint gridMinLoc, gridMaxLoc, gridResLoc, numCellsLocation;
+    GLuint timeLocation;
 
     GridParams gridParams;
     

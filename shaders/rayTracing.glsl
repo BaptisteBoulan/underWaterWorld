@@ -14,6 +14,7 @@ layout (std430, binding = 6) readonly buffer GridTriangleIndices { int gridTrian
 
 const float EPSILON = 0.001;
 const float FAR = 10000.0;
+const int MAX_BOUNCES = 2;
 
 struct LightSource {
     vec3 origin;
@@ -33,12 +34,104 @@ struct GridParams {
     ivec3 resolution;
 };
 
+struct HitRecord {
+    float t;
+    vec3 normal;
+    vec3 albedo;
+    vec3 specular;
+    int type; // 0: None, 1: Triangle, 2: Sea, 3: Light
+};
+
 uniform float FOV;
 uniform vec3 forwards, up, right, camPos;
 uniform GridParams gridParams;
 
+// SEA SURFACE PARAMS
+uniform float g = 9.81f;
+uniform float windSpeed = 20.0f;
+uniform float PI = 3.1415265f;
+uniform float lambda_min = 2.0;
+uniform float lambda_max = 100.;
+uniform int N = 12;
+uniform float time;
+
 LightSource light = LightSource(vec3(0, 100, 0), 0.5, vec3(10000.0));
 
+// SEA SURFACE
+
+// --- PIERSON-MOSKOWITZ SPECTRUM ---
+float PM_Spectrum(float k) {
+    float alpha = 0.0081;
+    float k_peak = g / (windSpeed * windSpeed);
+    float omega_peak = sqrt(g * k_peak);
+    
+    return alpha * g * g / pow(k, 4.0) * exp(-1.25 * pow(k_peak / k, 2.0));
+}
+
+vec2 waveVector(int i) {
+    float pseudoRandomValue = fract(sin(i * 12.9898) * 43758.5453);
+    float randomTheta = (pseudoRandomValue * 3.14159 / 2.0) - PI / 4.0;
+    return vec2(cos(randomTheta), sin(randomTheta));
+}
+
+float getWavelength(int i) {
+    return lambda_min + (lambda_max - lambda_min) * pow(float(i) / float(N-1), 4.0);
+}
+
+float getK(int i) {
+    return 2.0 * PI / getWavelength(i);
+}
+
+vec2 getKvector(int i) {
+    return getK(i) * waveVector(i);
+}
+
+float getAmplitude(int i) {
+    return sqrt(PM_Spectrum(getK(i))) / float(N)* 1.0;
+}
+
+// --- WAVE GENERATION ---
+vec3 seaLevel(vec2 p, float t) {
+    vec3 displacement = vec3(0.0);
+    
+    for (int i = 0; i < N; i++) {
+        float wavelength = getWavelength(i);
+        vec2 waveDir = waveVector(i);
+        float k = getK(i);
+        float omega = sqrt(g * k);
+        float amplitude = getAmplitude(i);
+        
+        float phase = dot(waveDir, p) * k - omega * t;
+        
+        float verticalDisplacement = amplitude * cos(phase);
+        vec2 horizontalDisplacement = amplitude * sin(phase) * waveDir;
+        displacement += vec3(horizontalDisplacement.x, verticalDisplacement, horizontalDisplacement.y);
+    }
+
+    return displacement;
+}
+
+bool intersectSeaPlane(vec3 ro, vec3 rd, float seaHeight, out float t) {
+    // Standard ray-plane intersection: t = (height - rayOrigin.y) / rayDirection.y
+    t = (seaHeight - ro.y) / rd.y;
+    return t > EPSILON;
+}
+
+vec3 getSeaNormal(vec2 p, float t, float epsilon) {
+    // Sample height (y-displacement) at three points
+    float h = seaLevel(p, t).y;
+    float hRight = seaLevel(p + vec2(epsilon, 0.0), t).y;
+    float hForward = seaLevel(p + vec2(0.0, epsilon), t).y;
+    
+    // Construct the tangent vectors and cross them, 
+    // or use the gradient shortcut:
+    vec3 normal = normalize(vec3(h - hRight, epsilon, h - hForward));
+    return normal;
+}
+
+
+
+// ACTUAL RAY TRACING
 Triangle getTriangle(int i) {
     ivec3 idx = triangles[i].xyz;
     Triangle tri;
@@ -159,69 +252,80 @@ vec3 calculateLighting(vec3 hitPos, vec3 nHit, Triangle tri, vec3 viewDir) {
     return (diffuse + specular) * (light.emission / distSq);
 }
 
-vec3 traceRay(vec3 ro, vec3 rd) {
-    float closestT = FAR;
-    int hitIdx = -1;
-    vec3 hitNorm;
+// Updated to return HitRecord for the grid traversal
+HitRecord intersectScene(vec3 ro, vec3 rd) {
+    HitRecord hit;
+    hit.t = FAR;
+    hit.type = 0;
 
+    // 1. Check Light Intersection
     float tL;
-    if (intersectLight(ro, rd, tL) && tL < closestT) return light.emission;
-
-    float tMinBox, tMaxBox;
-    if (!intersectBox(ro, rd, gridParams.min, gridParams.max, tMinBox, tMaxBox)) {
-        return vec3(0.2, 0.3, 0.7) * (rd.y * 0.5 + 0.5);
+    if (intersectLight(ro, rd, tL)) {
+        hit.t = tL;
+        hit.type = 3;
     }
 
-    tMinBox = max(tMinBox, 0.0);
-    vec3 cellSize = (gridParams.max - gridParams.min) / vec3(gridParams.resolution);
-    vec3 p = ro + tMinBox * rd + rd * EPSILON;
-    ivec3 cell = ivec3(clamp((p - gridParams.min) / cellSize, vec3(0.0), vec3(gridParams.resolution - 1)));
-    
-    ivec3 step = ivec3(sign(rd));
-    vec3 tDelta = abs(cellSize / rd);
-    
-    vec3 nextBoundary = gridParams.min + vec3(cell + max(step, 0)) * cellSize;
-    vec3 tMax_v = (nextBoundary - ro) / rd;
-    
-    if (abs(rd.x) < 0.0001) { tMax_v.x = FAR; tDelta.x = FAR; }
-    if (abs(rd.y) < 0.0001) { tMax_v.y = FAR; tDelta.y = FAR; }
-    if (abs(rd.z) < 0.0001) { tMax_v.z = FAR; tDelta.z = FAR; }
+    // 2. Check Grid/Triangle Intersection
+    float tMinBox, tMaxBox;
+    if (intersectBox(ro, rd, gridParams.min, gridParams.max, tMinBox, tMaxBox)) {
+        tMinBox = max(tMinBox, 0.0);
+        vec3 cellSize = (gridParams.max - gridParams.min) / vec3(gridParams.resolution);
+        vec3 p = ro + tMinBox * rd + rd * EPSILON;
+        ivec3 cell = ivec3(clamp((p - gridParams.min) / cellSize, vec3(0.0), vec3(gridParams.resolution - 1)));
+        ivec3 step = ivec3(sign(rd));
+        vec3 tDelta = abs(cellSize / rd);
+        vec3 nextBoundary = gridParams.min + vec3(cell + max(step, 0)) * cellSize;
+        vec3 tMax_v = (nextBoundary - ro) / rd;
 
-    for(int i = 0; i < 128; i++) { // Safety limit
-        if (any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, gridParams.resolution))) break;
+        if (abs(rd.x) < 0.0001) { tMax_v.x = FAR; tDelta.x = FAR; }
+        if (abs(rd.y) < 0.0001) { tMax_v.y = FAR; tDelta.y = FAR; }
+        if (abs(rd.z) < 0.0001) { tMax_v.z = FAR; tDelta.z = FAR; }
 
-        int cellIdx = cell.x + gridParams.resolution.x * (cell.y + gridParams.resolution.y * cell.z);
-        ivec2 cellData = gridCells[cellIdx];
-        
-        for (int j = 0; j < cellData.y; j++) {
-            int triIdx = gridTriangleIndices[cellData.x + j];
-            float t; vec3 n;
-            Triangle tri = getTriangle(triIdx);
-            if (intersectTriangle(tri, ro, rd, t, n)) {
-                if (t < closestT) {
-                    closestT = t;
-                    hitIdx = triIdx;
-                    hitNorm = n;
+        for(int i = 0; i < 64; i++) {
+            if (any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, gridParams.resolution))) break;
+            int cellIdx = cell.x + gridParams.resolution.x * (cell.y + gridParams.resolution.y * cell.z);
+            ivec2 cellData = gridCells[cellIdx];
+            
+            for (int j = 0; j < cellData.y; j++) {
+                int triIdx = gridTriangleIndices[cellData.x + j];
+                float t; vec3 n;
+                Triangle tri = getTriangle(triIdx);
+                if (intersectTriangle(tri, ro, rd, t, n)) {
+                    if (t < hit.t) {
+                        hit.t = t;
+                        hit.normal = n;
+                        hit.albedo = tri.albedo;
+                        hit.specular = tri.specular;
+                        hit.type = 1;
+                    }
                 }
             }
-        }
-        
-        float tNext = min(min(tMax_v.x, tMax_v.y), tMax_v.z);
-        if (hitIdx != -1 && closestT < tNext) break;
-        if (tNext > tMaxBox) break;
+            float tNext = min(min(tMax_v.x, tMax_v.y), tMax_v.z);
+            if (hit.type == 1 && hit.t < tNext) break;
+            if (tNext > tMaxBox) break;
 
-        if (tMax_v.x < tMax_v.y) {
-            if (tMax_v.x < tMax_v.z) { cell.x += step.x; tMax_v.x += tDelta.x; }
-            else { cell.z += step.z; tMax_v.z += tDelta.z; }
-        } else {
-            if (tMax_v.y < tMax_v.z) { cell.y += step.y; tMax_v.y += tDelta.y; }
-            else { cell.z += step.z; tMax_v.z += tDelta.z; }
+            if (tMax_v.x < tMax_v.y) {
+                if (tMax_v.x < tMax_v.z) { cell.x += step.x; tMax_v.x += tDelta.x; }
+                else { cell.z += step.z; tMax_v.z += tDelta.z; }
+            } else {
+                if (tMax_v.y < tMax_v.z) { cell.y += step.y; tMax_v.y += tDelta.y; }
+                else { cell.z += step.z; tMax_v.z += tDelta.z; }
+            }
         }
     }
 
-    if (hitIdx == -1) return vec3(0.2, 0.3, 0.7) * (rd.y * 0.5 + 0.5);
+    // 3. Check Sea Intersection
+    float tSea;
+    float seaPlaneY = 50.0; // Your sea height
+    if (intersectSeaPlane(ro, rd, seaPlaneY, tSea)) {
+        if (tSea < hit.t) {
+            hit.t = tSea;
+            hit.type = 2;
+            hit.normal = getSeaNormal((ro + rd * tSea).xz, time, 0.01);
+        }
+    }
 
-    return calculateLighting(ro + rd * closestT, hitNorm, getTriangle(hitIdx), -rd);
+    return hit;
 }
 
 void main() {
@@ -229,10 +333,78 @@ void main() {
     ivec2 size = imageSize(screen);
     if (pix.x >= size.x || pix.y >= size.y) return;
 
-    vec2 uv = (vec2(pix) + 0.5) / vec2(size);
-    uv = uv * 2.0 - 1.0;
+    vec2 uv = (vec2(pix) + 0.5) / vec2(size) * 2.0 - 1.0;
     uv.x *= float(size.x) / float(size.y);
 
-    vec3 rd = normalize(uv.x * tan(FOV * 0.5) * right + uv.y * tan(FOV * 0.5) * up + forwards);
-    imageStore(screen, pix, vec4(traceRay(camPos, rd), 1.0));
+    // Initial Ray setup
+    vec3 rayOrigin = camPos;
+    vec3 rayDir = normalize(uv.x * tan(FOV * 0.5) * right + uv.y * tan(FOV * 0.5) * up + forwards);
+    
+    vec3 accumulatedColor = vec3(0.0);
+    vec3 throughput = vec3(1.0);
+
+    for (int bounce = 0; bounce < MAX_BOUNCES; bounce++) {
+        HitRecord hit = intersectScene(rayOrigin, rayDir);
+
+        if (hit.type == 0) {
+            // Hit Sky
+            vec3 skyColor = vec3(0.2, 0.3, 0.7) * (rayDir.y * 0.5 + 0.5);
+            accumulatedColor += skyColor * throughput;
+            break;
+        }
+        
+        if (hit.type == 3) {
+            // Hit Light Source directly
+            accumulatedColor += light.emission * throughput;
+            break;
+        }
+
+        vec3 hitPos = rayOrigin + rayDir * hit.t;
+
+        if (hit.type == 1) { 
+            // --- TRIANGLE HIT ---
+            // Calculate direct lighting
+            vec3 lightDir = light.origin - hitPos;
+            float dist = length(lightDir);
+            lightDir /= dist;
+
+            if (!inShadow(hitPos + hit.normal * EPSILON, lightDir, dist)) {
+                float NdotL = max(0.0, dot(hit.normal, lightDir));
+                vec3 diffuse = hit.albedo * NdotL;
+                
+                vec3 halfVec = normalize(lightDir - rayDir);
+                float NdotH = max(0.0, dot(hit.normal, halfVec));
+                vec3 spec = hit.specular * pow(NdotH, 64.0);
+                
+                accumulatedColor += (diffuse + spec) * (light.emission / (dist * dist)) * throughput;
+            }
+            
+            // If triangle is mirror-like, update ray and continue. Otherwise, stop.
+            if (length(hit.specular) > 0.1) {
+                throughput *= hit.specular;
+                rayDir = reflect(rayDir, hit.normal);
+                rayOrigin = hitPos + hit.normal * EPSILON;
+            } else {
+                break; 
+            }
+        } 
+        else if (hit.type == 2) {
+            // --- SEA SURFACE HIT ---
+            float eta = (dot(rayDir, hit.normal) < 0.0) ? (1.0 / 1.33) : (1.33 / 1.0);
+            vec3 refractDir = refract(rayDir, hit.normal, eta);
+
+            if (length(refractDir) < 0.001) {
+                // Total Internal Reflection
+                rayDir = reflect(rayDir, hit.normal);
+                rayOrigin = hitPos + hit.normal * EPSILON;
+            } else {
+                // Refract through the surface
+                rayDir = refractDir;
+                rayOrigin = hitPos - hit.normal * EPSILON;
+                throughput *= vec3(0.8, 0.9, 1.0); // Slight blue tint underwater
+            }
+        }
+    }
+
+    imageStore(screen, pix, vec4(accumulatedColor, 1.0));
 }

@@ -83,6 +83,7 @@ void Renderer::initShaders() {
     forwardsLocation    = glGetUniformLocation(rayTracingShader, "forwards");
     upLocation          = glGetUniformLocation(rayTracingShader, "up");
     rightLocation       = glGetUniformLocation(rayTracingShader, "right");
+    timeLocation        = glGetUniformLocation(rayTracingShader, "time");
     dtLocation          = glGetUniformLocation(updateBoidsShader, "dt");
     
     gridMinLoc          = glGetUniformLocation(rayTracingShader, "gridParams.min");
@@ -164,6 +165,9 @@ void Renderer::loadSceneData(Scene& scene) {
     initBuffer(8, globalCounterSSBO, emptyCounters);
 
     // Initial Shader setup based on scene
+    glUseProgram(rayTracingShader);    
+    glUniform1i(glGetUniformLocation(rayTracingShader, "NUM_TRIANGLES"), scene.getTotalTriangles());
+
     glUseProgram(updateBoidsShader);
     glUniform1i(glGetUniformLocation(updateBoidsShader, "numBoids"), scene.getNumBoids());
     glUniform1i(glGetUniformLocation(updateBoidsShader, "numStaticTriangles"), scene.getNumStaticTriangles());
@@ -236,7 +240,7 @@ void Renderer::render(Scene& scene) {
     glUniform3f(gridMinLoc, gridParams.min.x, gridParams.min.y, gridParams.min.z);
     glUniform3f(gridMaxLoc, gridParams.max.x, gridParams.max.y, gridParams.max.z);
     glUniform3i(gridResLoc, gridParams.resolution.x, gridParams.resolution.y, gridParams.resolution.z);
-    glUniform1i(glGetUniformLocation(rayTracingShader, "NUM_TRIANGLES"), scene.getTotalTriangles());
+    glUniform1f(timeLocation, (float)glfwGetTime());
 
     glBindImageTexture(0, screenTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
 
