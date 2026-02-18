@@ -33,7 +33,7 @@ void Scene::init() {
     for (int i = -10; i < 10; i += 3) {
         for (int j = 30; j < 50; j += 3) {
             for (int k = -10; k < 10; k += 3) {
-                glm::vec3 randomVel = glm::normalize(glm::vec3(random_float() - 0.5f, random_float() - 0.5f, random_float() - 0.5f)) * 2.0f;
+                glm::vec3 randomVel = 5.0f * glm::normalize(glm::vec3(random_float() - 0.5f, random_float() - 0.5f, random_float() - 0.5f)) * 2.0f;
                 Boid boid = Boid({
                     glm::vec4(i, j, k, 1.0f),
                     glm::vec4(randomVel, 0.0f),

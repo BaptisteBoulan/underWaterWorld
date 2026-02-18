@@ -97,6 +97,16 @@ void Renderer::initShaders() {
 
     glUseProgram(clearGridShader);
     glUniform1i(glGetUniformLocation(clearGridShader, "numCells"), NUM_CELLS);
+
+    glUseProgram(populateGridShader);
+    glUniform3f(glGetUniformLocation(populateGridShader, "gridParams.min"), (float)gridParams.min.x, (float)gridParams.min.y, (float)gridParams.min.z);
+    glUniform3f(glGetUniformLocation(populateGridShader, "gridParams.max"), (float)gridParams.max.x, (float)gridParams.max.y, (float)gridParams.max.z);
+    glUniform3i(glGetUniformLocation(populateGridShader, "gridParams.resolution"), (int)gridParams.resolution.x, (int)gridParams.resolution.y, (int)gridParams.resolution.z);
+
+    glUseProgram(updateBoidsShader);
+    glUniform3f(glGetUniformLocation(updateBoidsShader, "gridParams.min"), (float)gridParams.min.x, (float)gridParams.min.y, (float)gridParams.min.z);
+    glUniform3f(glGetUniformLocation(updateBoidsShader, "gridParams.max"), (float)gridParams.max.x, (float)gridParams.max.y, (float)gridParams.max.z);
+    glUniform3i(glGetUniformLocation(updateBoidsShader, "gridParams.resolution"), (int)gridParams.resolution.x, (int)gridParams.resolution.y, (int)gridParams.resolution.z);
 }
 
 void Renderer::initTextures() {
@@ -191,9 +201,6 @@ void Renderer::buildGrid(Scene& scene) {
     // Pass 4: Populate
     glUseProgram(populateGridShader);
     glUniform1i(glGetUniformLocation(populateGridShader, "numTriangles"), numTriangles);
-    glUniform3f(glGetUniformLocation(populateGridShader, "gridParams.min"), (float)gridParams.min.x, (float)gridParams.min.y, (float)gridParams.min.z);
-    glUniform3f(glGetUniformLocation(populateGridShader, "gridParams.max"), (float)gridParams.max.x, (float)gridParams.max.y, (float)gridParams.max.z);
-    glUniform3i(glGetUniformLocation(populateGridShader, "gridParams.resolution"), (int)gridParams.resolution.x, (int)gridParams.resolution.y, (int)gridParams.resolution.z);
     dispatchCompute(populateGridShader, (numTriangles + 255) / 256);
 }
 
