@@ -37,6 +37,9 @@ add_executable(renderze
 
     src/main.cpp
 
+    src/render.cpp
+    src/scene.cpp
+
     src/shader.cpp
     src/camera.cpp
 

@@ -12,7 +12,6 @@ layout (std430, binding = 4) readonly buffer SpecularBuffer     { vec4 speculars
 layout (std430, binding = 5) readonly buffer GridCells          { ivec2 gridCells[]; };
 layout (std430, binding = 6) readonly buffer GridTriangleIndices { int gridTriangleIndices[]; };
 
-uniform int NUM_TRIANGLES;
 const float EPSILON = 0.001;
 const float FAR = 10000.0;
 
