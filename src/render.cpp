@@ -166,6 +166,7 @@ void Renderer::loadSceneData(Scene& scene) {
     // Initial Shader setup based on scene
     glUseProgram(updateBoidsShader);
     glUniform1i(glGetUniformLocation(updateBoidsShader, "numBoids"), scene.getNumBoids());
+    glUniform1i(glGetUniformLocation(updateBoidsShader, "numStaticTriangles"), scene.getNumStaticTriangles());
 
     glUseProgram(boidsMeshShader);
     glUniform1i(glGetUniformLocation(boidsMeshShader, "numBoids"), scene.getNumBoids());

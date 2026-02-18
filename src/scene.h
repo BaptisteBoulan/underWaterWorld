@@ -26,6 +26,7 @@ public:
     int getNumBoids() const { return (int)boids.size(); }
     int getNumBoidsGroups() const { return numBoidsGroups; }
     int getNumStaticVertices() const { return numStaticVertices; }
+    int getNumStaticTriangles() const { return numStatictraingles; }
 
 private:
     void addMeshToScene();
@@ -36,8 +37,9 @@ private:
     int totalTriangles = 0;
     int numBoidsGroups = 0;
     int numStaticVertices = 0;
+    int numStatictraingles = 0;
 
     // Constants
-    const glm::vec3 initialCamPos = glm::vec3(5, 50, 0);
+    const glm::vec3 initialCamPos = glm::vec3(0, 30, 0);
     const glm::vec3 initialEulers = glm::vec3(0, 0, 0);
 };

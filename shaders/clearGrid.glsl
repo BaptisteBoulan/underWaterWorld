@@ -12,6 +12,7 @@ layout(std430, binding = 8) buffer GlobalCounter { uint cellCounters[]; };
 
 uniform int numCells;
 
+
 void main() {
     uint tid = gl_GlobalInvocationID.x;
     if (tid < numCells) {

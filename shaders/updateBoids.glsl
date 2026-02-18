@@ -20,6 +20,7 @@ struct Triangle { vec3 a, b, c; };
 struct GridParams { vec3 min; vec3 max; ivec3 resolution; };
 
 uniform int numBoids;
+uniform int numStaticTriangles;
 uniform float dt;
 uniform GridParams gridParams;
 
@@ -129,6 +130,7 @@ vec3 calculateAvoidance(vec3 ro, vec3 rd) {
 
         for (int j = 0; j < cellData.y; j++) {
             int triIdx = gridTriangleIndices[cellData.x + j];
+            if (triIdx >= numStaticTriangles) continue; // Not interested in the boids triangles
             float t; vec3 n;
             if (intersectTriangle(getTriangle(triIdx), ro, rd, t, n)) {
                 if (t < closestT) {

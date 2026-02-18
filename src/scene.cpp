@@ -30,13 +30,14 @@ void Scene::init() {
 
     addMeshToScene();
     numStaticVertices = (int)globalPositions.size();
+    numStatictraingles = totalTriangles;
 
     std::cout<<"Loading boids..."<<std::endl;
 
     // 2. Boids
-    for (int i = -10; i < 10; i += 1) {
-        for (int j = 10; j < 30; j += 1) {
-            for (int k = -10; k < 10; k += 1) {
+    for (int i = -10; i < 10; i += 2) {
+        for (int j = 0; j < 40; j += 2) {
+            for (int k = -10; k < 10; k += 2) {
                 glm::vec3 randomVel = 5.0f * glm::normalize(glm::vec3(random_float() - 0.5f, random_float() - 0.5f, random_float() - 0.5f)) * 2.0f;
                 Boid boid = Boid({
                     glm::vec4(i, j, k, 1.0f),
@@ -49,18 +50,29 @@ void Scene::init() {
 
                 int indexOffset = (int)globalPositions.size();
                 // Simple boid representation (triangle)
-                globalPositions.push_back(boid.position + 0.3f * boid.velocity);
-                globalPositions.push_back(boid.position + 0.1f * boid.up);
-                globalPositions.push_back(boid.position - 0.1f * boid.up);
+                globalPositions.push_back(boid.position + 0.5f * boid.velocity);
+                globalPositions.push_back(boid.position + 0.15f * boid.up);
+                globalPositions.push_back(boid.position + 0.15f * boid.right);
+                globalPositions.push_back(boid.position - 0.15f * boid.up);
+                globalPositions.push_back(boid.position - 0.15f * boid.right);
 
                 globalIndices.push_back(glm::ivec4(
                     indexOffset, indexOffset + 1, indexOffset + 2, 0
+                ));
+                globalIndices.push_back(glm::ivec4(
+                    indexOffset, indexOffset + 2, indexOffset + 3, 0
+                ));
+                globalIndices.push_back(glm::ivec4(
+                    indexOffset, indexOffset + 3, indexOffset + 4, 0
+                ));
+                globalIndices.push_back(glm::ivec4(
+                    indexOffset, indexOffset + 4, indexOffset + 1, 0
                 ));
 
                 globalAlbedos.push_back(glm::vec4(1.0f));
                 globalSpeculars.push_back(glm::vec4(1.0f));
 
-                totalTriangles++;
+                totalTriangles += 5;
             }
         }
     }

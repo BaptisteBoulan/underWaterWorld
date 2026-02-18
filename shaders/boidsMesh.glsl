@@ -18,12 +18,14 @@ void main() {
 
     if (idx >= numBoids) return;
 
-    int posIdx = numStaticVertices + 3 * idx;
+    int posIdx = numStaticVertices + 5 * idx;
     Boid boid = boids[idx];
 
     vec3 forward = normalize(boid.velocity.xyz);
 
-    positions[posIdx]     = boid.position + 0.3f * vec4(forward, 0.0);
-    positions[posIdx + 1] = boid.position + 0.1f * boid.up;
-    positions[posIdx + 2] = boid.position - 0.1f * boid.up;
+    positions[posIdx]     = boid.position + 0.5f * vec4(forward, 0.0);
+    positions[posIdx + 1] = boid.position + 0.15f * boid.up;
+    positions[posIdx + 2] = boid.position + 0.15f * boid.right;
+    positions[posIdx + 3] = boid.position - 0.15f * boid.up;
+    positions[posIdx + 4] = boid.position - 0.15f * boid.right;
 }
